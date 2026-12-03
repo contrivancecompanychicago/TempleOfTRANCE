@@ -1,288 +1,88 @@
 const express = require('express');
 const path = require('path');
 const admin = require('firebase-admin');
-
 const app = express();
 const PORT = process.env.PORT || 8080;
-const API_VERSION = 'v1';
-const FIREBASE_DATABASE_URL =
-  process.env.FIREBASE_DATABASE_URL || 'https://yellowfitexercisemaps-default-rtdb.firebaseio.com';
-const FIREBASE_SERVICE_ACCOUNT_PATH = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || null;
-
-let firebaseDb = null;
-
-const triageStatus = {
-  level: 'NORMAL',
-  summary: 'Healthy progress with steady adherence to coaching goals.',
-  actions: [
-    'Maintain current activity rhythm',
-    'Continue daily nutrition consistency',
-    'Check in again in 7 days'
-  ],
-  pantry: 'Local community food hub',
-  timestamp: new Date().toISOString()
-};
-
 const workouts = [
-  {
-    id: 'temple-rise',
-    name: 'Temple Rise Ride',
-    category: 'Cycling',
-    duration: 30,
-    intensity: 'High',
-    intensityLevel: 8,
-    coach: 'Astra',
-    energy: '96%',
-    description: 'A neon climb through the TRANCE temple with sprint intervals and breathwork.',
-    badge: 'Legendary'
-  },
-  {
-    id: 'core-echo',
-    name: 'Core Echo',
-    category: 'Strength',
-    duration: 20,
-    intensity: 'Moderate',
-    intensityLevel: 6,
-    coach: 'Milo',
-    energy: '81%',
-    description: 'Power the body-center ritual with controlled strength circuits and posture resets.',
-    badge: 'Focused'
-  },
-  {
-    id: 'void-flow',
-    name: 'Void Flow',
-    category: 'Mobility',
-    duration: 18,
-    intensity: 'Recovery',
-    intensityLevel: 3,
-    coach: 'Seraph',
-    energy: '72%',
-    description: 'Recover through guided mobility, recovery pacing, and a slow-tempo reset.',
-    badge: 'Calm'
-  }
+  { id: 'temple-rise', name: 'Temple Rise', category: 'Cardio', minutes: 30, xp: 300 },
+  { id: 'core-echo', name: 'Core Echo', category: 'Strength', minutes: 20, xp: 220 },
+  { id: 'void-flow', name: 'Void Flow', category: 'Recovery', minutes: 18, xp: 160 }
 ];
+let db = null;
+try {
+  const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
+    ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
+    : null;
+  admin.initializeApp(serviceAccount
+    ? { credential: admin.credential.cert(serviceAccount), projectId: process.env.FIREBASE_PROJECT_ID }
+    : (process.env.FIREBASE_PROJECT_ID ? { projectId: process.env.FIREBASE_PROJECT_ID } : {}));
+  db = admin.firestore();
+} catch (error) { console.warn('[TRANCE] Firebase unavailable:', error.message); }
 
-const challenges = [
-  {
-    id: 'streak-7',
-    name: '7-Day Temple Streak',
-    reward: 'Unlock the Crystal Armor skin',
-    progress: 68,
-    goal: 7,
-    status: 'In progress'
-  },
-  {
-    id: 'power-doors',
-    name: 'Power the Doors',
-    reward: 'Boost XP +25%',
-    progress: 83,
-    goal: 100,
-    status: 'Almost there'
-  }
-];
-
-const leaderboard = [
-  { rank: 1, name: 'Nova', score: 14800, streak: 12 },
-  { rank: 2, name: 'Kite', score: 13750, streak: 9 },
-  { rank: 3, name: 'Ari', score: 13220, streak: 7 },
-  { rank: 4, name: 'Ren', score: 12930, streak: 6 }
-];
-
-const dashboard = {
-  community: {
-    members: 4287,
-    classesToday: 142,
-    liveNow: 216,
-    avgEnergy: '89%'
-  },
-  coach: {
-    name: 'Temple Guide',
-    title: 'TRANCE Health Transformation Coach',
-    mantra: 'Move. Breathe. Level up.'
-  }
-};
-
-function buildVersionEnvelope(payload) {
-  return {
-    apiVersion: API_VERSION,
-    generatedAt: new Date().toISOString(),
-    ...payload
-  };
-}
-
-function getWorkoutById(id) {
-  return workouts.find((workout) => workout.id === id) || workouts[0];
-}
-
-function initializeFirebase() {
-  try {
-    if (!admin.apps.length) {
-      if (FIREBASE_SERVICE_ACCOUNT_PATH) {
-        const serviceAccount = require(path.resolve(FIREBASE_SERVICE_ACCOUNT_PATH));
-        admin.initializeApp({
-          credential: admin.credential.cert(serviceAccount),
-          databaseURL: FIREBASE_DATABASE_URL
-        });
-      } else {
-        admin.initializeApp({
-          credential: admin.credential.applicationDefault(),
-          databaseURL: FIREBASE_DATABASE_URL
-        });
-      }
-    }
-
-    firebaseDb = admin.database();
-  } catch (error) {
-    console.warn('Firebase initialization skipped:', error.message);
-    firebaseDb = null;
-  }
-}
-
-async function syncSessionState(userId, triageBadge, extraState = {}) {
-  if (!firebaseDb) {
-    return { ok: false, error: 'Firebase not initialized' };
-  }
-
-  const ref = firebaseDb.ref(`sessions/${userId}`);
-  const payload = {
-    triage_badge: triageBadge,
-    updatedAt: new Date().toISOString(),
-    ...extraState
-  };
-
-  await ref.set(payload);
-  return { ok: true, path: `sessions/${userId}` };
-}
-
-initializeFirebase();
-
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+const wrap = data => ({ apiVersion: 'v1', generatedAt: new Date().toISOString(), ...data });
 
-app.get('/api/version', (req, res) => {
-  res.set('X-API-Version', API_VERSION);
-  res.json(buildVersionEnvelope({ status: 'ok', service: 'TRANCE workout API' }));
-});
+async function signedIn(req, res, next) {
+  if (!db) return res.status(503).json(wrap({ error: 'Firebase is not configured.' }));
+  const header = req.get('authorization') || '';
+  if (!header.startsWith('Bearer ')) return res.status(401).json(wrap({ error: 'Sign in required.' }));
+  try { req.user = await admin.auth().verifyIdToken(header.slice(7), true); next(); }
+  catch (_) { res.status(401).json(wrap({ error: 'Session expired. Please sign in again.' })); }
+}
+const records = (uid, name) => db.collection('temple_users').doc(uid).collection(name);
 
-app.get('/api/v1/version', (req, res) => {
-  res.set('X-API-Version', API_VERSION);
-  res.json(buildVersionEnvelope({ status: 'ok', service: 'TRANCE workout API' }));
-});
-
-app.get('/api/v1/health', (req, res) => {
-  res.json(
-    buildVersionEnvelope({
-      status: 'healthy',
-      service: 'TRANCE backend',
-      uptimeSeconds: Math.round(process.uptime()),
-      firebase: firebaseDb ? 'connected' : 'disabled'
-    })
-  );
-});
-
-app.get('/api/v1/dashboard', (req, res) => {
-  res.json(
-    buildVersionEnvelope({
-      dashboard,
-      workouts,
-      challenges,
-      leaderboard,
-      triage: triageStatus
-    })
-  );
-});
-
-app.get('/api/v1/workouts', (req, res) => {
-  res.json(buildVersionEnvelope({ workouts }));
-});
-
-app.get('/api/v1/workouts/:id', (req, res) => {
-  const workout = getWorkoutById(req.params.id);
-  if (!workout) {
-    return res.status(404).json(
-      buildVersionEnvelope({
-        error: 'Workout not found',
-        requestedId: req.params.id
-      })
-    );
-  }
-
-  res.json(buildVersionEnvelope({ workout }));
-});
-
-app.get('/api/v1/challenges', (req, res) => {
-  res.json(buildVersionEnvelope({ challenges }));
-});
-
-app.get('/api/v1/leaderboard', (req, res) => {
-  res.json(buildVersionEnvelope({ leaderboard }));
-});
-
-app.post('/api/v1/sessions', async (req, res) => {
-  const { userId = 'guest-athlete', workoutId = 'temple-rise', duration = 30, intensity = 7 } = req.body || {};
-  const workout = getWorkoutById(workoutId);
-  const score = Math.max(500, Math.round((duration * intensity * 12) + (workout.intensityLevel || 5) * 100));
-
-  const session = {
-    id: `session-${Date.now()}`,
-    userId,
-    workoutId: workout.id,
-    workoutName: workout.name,
-    duration,
-    intensity,
-    score,
-    xpAwarded: score,
-    completedAt: new Date().toISOString()
+app.get('/api/v1/health', (_req, res) => res.json(wrap({ status: 'healthy', firebase: Boolean(db) })));
+app.get('/api/v1/config', (_req, res) => {
+  const firebaseConfig = {
+    apiKey: process.env.FIREBASE_WEB_API_KEY || '', authDomain: process.env.FIREBASE_AUTH_DOMAIN || '',
+    projectId: process.env.FIREBASE_PROJECT_ID || '', storageBucket: process.env.FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '', appId: process.env.FIREBASE_APP_ID || ''
   };
-
-  leaderboard.unshift({
-    rank: 1,
-    name: userId,
-    score,
-    streak: 5
-  });
-
+  res.json(wrap({ firebaseConfig, configured: Object.values(firebaseConfig).every(Boolean) }));
+});
+app.get('/api/v1/workouts', signedIn, (_req, res) => res.json(wrap({ workouts })));
+app.get('/api/v1/dashboard', signedIn, async (req, res, next) => {
   try {
-    await syncSessionState(userId, triageStatus.level, {
-      workoutId: workout.id,
-      workoutName: workout.name,
-      score,
-      xpAwarded: score,
-      intensity,
-      duration
-    });
-  } catch (error) {
-    console.error('Firebase sync failed:', error);
-  }
-
-  res.status(201).json(
-    buildVersionEnvelope({
-      session,
-      nextGoal: 'Complete the next Temple Rise challenge to unlock a legendary boost',
-      message: `${workout.name} completed. Energy restored to ${workout.energy}.`
-    })
-  );
+    const [m, s] = await Promise.all([
+      records(req.user.uid, 'health_metrics').orderBy('recordedAt', 'desc').limit(20).get(),
+      records(req.user.uid, 'workout_sessions').orderBy('completedAt', 'desc').limit(20).get()
+    ]);
+    const metrics = m.docs.map(x => ({ id: x.id, ...x.data() }));
+    const sessions = s.docs.map(x => ({ id: x.id, ...x.data() }));
+    res.json(wrap({ workouts, metrics, sessions, totalXp: sessions.reduce((n, x) => n + Number(x.xpAwarded || 0), 0) }));
+  } catch (error) { next(error); }
 });
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+app.post('/api/v1/metrics', signedIn, async (req, res, next) => {
+  try {
+    const allowed = ['weight', 'blood_pressure', 'glucose', 'steps', 'sleep'];
+    const type = String(req.body.type || ''); const value = Number(req.body.value);
+    if (!allowed.includes(type) || !Number.isFinite(value) || value < 0) return res.status(400).json(wrap({ error: 'Valid type and value required.' }));
+    const metric = { type, value, secondaryValue: Number(req.body.secondaryValue) || null, unit: String(req.body.unit || ''), source: 'manual', recordedAt: new Date().toISOString() };
+    const saved = await records(req.user.uid, 'health_metrics').add(metric);
+    res.status(201).json(wrap({ metric: { id: saved.id, ...metric } }));
+  } catch (error) { next(error); }
 });
-
-app.get('*', (req, res) => {
-  if (req.path.startsWith('/api/')) {
-    return res.status(404).json(
-      buildVersionEnvelope({
-        error: 'API route not found',
-        path: req.path
-      })
-    );
-  }
-
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+app.post('/api/v1/sessions', signedIn, async (req, res, next) => {
+  try {
+    const workout = workouts.find(x => x.id === req.body.workoutId);
+    if (!workout) return res.status(404).json(wrap({ error: 'Workout not found.' }));
+    const session = { workoutId: workout.id, workoutName: workout.name, minutes: workout.minutes, xpAwarded: workout.xp, completedAt: new Date().toISOString() };
+    const saved = await records(req.user.uid, 'workout_sessions').add(session);
+    res.status(201).json(wrap({ session: { id: saved.id, ...session } }));
+  } catch (error) { next(error); }
 });
-
-app.listen(PORT, () => {
-  console.log(`[TRANCE] API ${API_VERSION} listening on port ${PORT}`);
+app.delete('/api/v1/me/data', signedIn, async (req, res, next) => {
+  try {
+    for (const name of ['health_metrics', 'workout_sessions', 'wearable_connections']) {
+      const snap = await records(req.user.uid, name).get(); const batch = db.batch();
+      snap.docs.forEach(doc => batch.delete(doc.ref)); await batch.commit();
+    }
+    await db.collection('temple_users').doc(req.user.uid).delete();
+    res.json(wrap({ status: 'deleted' }));
+  } catch (error) { next(error); }
 });
-
+app.use((error, _req, res, _next) => { console.error(error); res.status(500).json(wrap({ error: 'Request could not be completed.' })); });
+app.get('*', (req, res) => req.path.startsWith('/api/') ? res.status(404).json(wrap({ error: 'Not found.' })) : res.sendFile(path.join(__dirname, 'public', 'index.html')));
+if (require.main === module) app.listen(PORT, () => console.log(`[TRANCE] listening on ${PORT}`));
 module.exports = app;

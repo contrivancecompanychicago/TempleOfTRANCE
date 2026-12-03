@@ -1,87 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Temple of TRANCE</title>
-    <link rel="stylesheet" href="/styles.css" />
-    <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
-  </head>
-  <body>
-    <div class="shell">
-      <header class="topbar">
-        <div>
-          <div class="eyebrow">TRANCE HEALTH</div>
-          <h1>Temple of TRANCE</h1>
-        </div>
-        <div class="status-pill">v1 backend live</div>
-      </header>
-
-      <main class="layout">
-        <section class="hero-panel">
-          <div class="hero-copy">
-            <p class="label">Transformation Coach Platform</p>
-            <h2>3D workouts with a gamified training ritual.</h2>
-            <p>
-              Build momentum, recover through breathwork, and level up through a Peleton-like class engine.
-            </p>
-            <div class="cta-row">
-              <button id="launch-workout">Launch Temple Ride</button>
-              <button class="secondary" id="refresh-data">Refresh dashboard</button>
-            </div>
-          </div>
-          <div class="arena-wrap">
-            <div id="arena"></div>
-          </div>
-        </section>
-
-        <section class="stats-grid">
-          <article class="stat-card accent">
-            <span>Live members</span>
-            <strong id="members">--</strong>
-          </article>
-          <article class="stat-card">
-            <span>Classes today</span>
-            <strong id="classes-today">--</strong>
-          </article>
-          <article class="stat-card">
-            <span>Now training</span>
-            <strong id="training-now">--</strong>
-          </article>
-          <article class="stat-card">
-            <span>Average energy</span>
-            <strong id="avg-energy">--</strong>
-          </article>
-        </section>
-
-        <section class="content-grid">
-          <div class="panel">
-            <div class="panel-header">
-              <h3>Workout archive</h3>
-              <span>v1 API</span>
-            </div>
-            <div id="workout-list" class="stack"></div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-header">
-              <h3>Challenges</h3>
-              <span>Level up</span>
-            </div>
-            <div id="challenge-list" class="stack"></div>
-          </div>
-
-          <div class="panel wide">
-            <div class="panel-header">
-              <h3>Leaderboard</h3>
-              <span>Top athletes</span>
-            </div>
-            <div id="leaderboard" class="leaderboard"></div>
-          </div>
-        </section>
-      </main>
-    </div>
-
-    <script src="/app.js"></script>
-  </body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Temple of TRANCE Health</title><link rel="stylesheet" href="/styles.css"></head><body>
+<header><div><span>TRANSFORMATION · RECOVERY · ACCOUNTABILITY</span><h1>Temple of TRANCE</h1></div><button id="signOut" class="hidden">Sign out</button></header><main>
+<section id="authView" class="auth"><div class="hero"><h2>Your health journey, kept personal.</h2><p>Create your own account to track measurements, activities, and—next—your Fitbit Air.</p><p class="notice">Wellness education only; not emergency care or medical diagnosis.</p></div><form id="authForm" class="card"><h2 id="authTitle">Sign in</h2><label>Name<input id="name" autocomplete="name"></label><label>Email<input id="email" type="email" required></label><label>Password<input id="password" type="password" minlength="8" required></label><button id="authSubmit">Sign in</button><button id="toggle" type="button" class="secondary">Create an account</button><p id="message" role="status"></p></form></section>
+<section id="appView" class="hidden"><div class="welcome"><div><span>PERSONAL DASHBOARD</span><h2 id="welcome">Welcome</h2><p>Your data is isolated under your authenticated user ID.</p></div><div class="xp"><b id="xp">0</b><small>TRANCE XP</small></div></div><nav><button data-panel="dashboard">Dashboard</button><button data-panel="record">Record health</button><button data-panel="activities">Activities</button><button data-panel="fitbit">Fitbit Air</button><button data-panel="privacy">Privacy</button></nav>
+<section id="dashboard" class="panel"><h3>Recent activity</h3><div id="summary" class="grid"></div></section>
+<section id="record" class="panel hidden"><h3>Record health</h3><form id="metricForm" class="card"><label>Type<select id="type"><option value="weight">Weight</option><option value="glucose">Glucose</option><option value="blood_pressure">Blood pressure</option><option value="steps">Steps</option><option value="sleep">Sleep minutes</option></select></label><label>Value<input id="value" type="number" min="0" step="0.1" required></label><label>Second value (optional)<input id="secondary" type="number" min="0"></label><label>Unit<input id="unit" placeholder="lb, mg/dL, mmHg, steps"></label><button>Save to my account</button><p id="saved" role="status"></p></form></section>
+<section id="activities" class="panel hidden"><h3>Wellness activities</h3><div id="activityList" class="grid"></div></section>
+<section id="fitbit" class="panel hidden"><h3>Pokémon Fitbit Air</h3><div class="card"><b class="badge">STAGE 2</b><p>After account verification, each user will authorize their own Fitbit/Google Health account. Tokens and records will not be shared.</p><button disabled>Connect Fitbit Air—coming next</button></div></section>
+<section id="privacy" class="panel hidden"><h3>Privacy</h3><div class="card"><p>Remove all measurements and activity history associated with this Temple account.</p><button id="deleteData" class="danger">Delete my Temple data</button></div></section></section>
+</main><script type="module" src="/app.js"></script></body></html>

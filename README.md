@@ -1,36 +1,56 @@
-# TranceWorld3D
+# Temple of TRANCE Health App
 
-The 3(rd) Dimension of Public Nuisance City and Quality of Life Games.
+A mobile-friendly, multi-user wellness application for recording personal health measurements, completing gamified wellness activities, and preparing for individual Fitbit Air connections.
 
-This repository now includes a versioned backend for a TRANCE-inspired, Peleton-like workout platform that is framed as a gamified 3D experience. It exposes a V1 API for dashboard data, workout classes, challenges, leaderboard, and session creation.
+## Multi-user foundation
 
-## What is included
+- Firebase email/password authentication
+- Firebase Admin ID-token verification on every private API route
+- Firestore records stored below `temple_users/{uid}`
+- User-scoped health metrics and workout sessions
+- Personal dashboard and TRANCE XP
+- Data deletion control
+- Fitbit Air placeholder for Stage 2 OAuth integration
 
-- Express backend with API versioning (`/api/v1/...`)
-- 3D neon arena rendered in the browser with Three.js
-- Peleton-like workout catalog and challenge system
-- Gamified dashboard and leaderboard
-- Static frontend served from `public/index.html`
+No user ID is accepted from the browser for private operations. The backend derives the owner from the verified Firebase token, preventing one signed-in user from selecting another user's records.
 
-## Run the app
+## Replit setup
+
+1. Import this repository into Replit.
+2. Create or select a Firebase project.
+3. Enable **Authentication → Sign-in method → Email/Password**.
+4. Create a Firestore database and deploy `firestore.rules`.
+5. Create a Firebase Web App and copy its public configuration values.
+6. Create a Firebase service account for the server.
+7. Add every variable from `.env.example` to **Replit Secrets**. Paste the service-account JSON as one line into `FIREBASE_SERVICE_ACCOUNT_JSON`.
+8. Run:
 
 ```bash
 npm install
 npm start
 ```
 
-Then open:
+The application listens on `PORT` or port `8080`.
 
-- http://localhost:8080
+## API
 
-## API examples
+Public:
 
-```bash
-curl http://localhost:8080/api/v1/health
-curl http://localhost:8080/api/v1/workouts
-curl http://localhost:8080/api/v1/dashboard
-```
+- `GET /api/v1/health`
+- `GET /api/v1/config`
 
-## Knowledge base alignment
+Authenticated with `Authorization: Bearer <Firebase ID token>`:
 
-This implementation follows the Temple of TRANCE Health Transformation Coach concept: movement, breath, ritual, and progression. It is intentionally designed as a fitness backend with a gamified, 3D, high-energy user experience.
+- `GET /api/v1/dashboard`
+- `GET /api/v1/workouts`
+- `POST /api/v1/metrics`
+- `POST /api/v1/sessions`
+- `DELETE /api/v1/me/data`
+
+## Fitbit Air next stage
+
+Stage 2 should add Fitbit OAuth authorization per signed-in user. Refresh tokens must be encrypted on the server and associated with the verified Firebase UID. Do not share a Fitbit authorization or token among Temple users.
+
+## Safety
+
+Temple of TRANCE is a wellness and educational tool. It is not an emergency service, medical device, diagnosis system, or replacement for a qualified clinician.
